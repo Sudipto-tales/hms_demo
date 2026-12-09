@@ -5,7 +5,9 @@
  * compares their sales and revenue on the Pharmacies page.
  * Payment slips are ordinary invoices with { kind: 'pharmacy', pharmacy: <id>, rx: <rx id> },
  * so they also show on the patient profile, the portal and the billing list.
- * Not designed yet (later phases): medicine master bulk upload (CSV/Excel), purchase orders, stock.
+ * Counter billing (POS) and batch-wise stock live in pages-shop.js; dispensing takes stock from the
+ * same ledger (FEFO), so a slip lists the batch of every pack handed over.
+ * Not designed yet (later phases): medicine master bulk upload (CSV/Excel), purchase orders.
  */
 (() => {
   'use strict';
@@ -58,13 +60,15 @@
         <div class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10"></div><div class="absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-white/10"></div>
         <div class="relative flex flex-wrap items-center gap-4"><span class="grid h-12 w-12 place-items-center rounded-2xl bg-white/20">${ico('pill', 'h-6 w-6')}</span>
           <div class="min-w-[200px] flex-1"><h2 class="text-xl font-bold">${esc(p.name)}</h2><p class="text-sm text-emerald-50">${esc(branchName(p.branch))} · ${esc(p.counter)} · ${esc(p.hours)} · Licence ${esc(p.license)}</p></div>
-          <button type="button" class="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-emerald-700 shadow hover:bg-emerald-50" data-nav="pharmacy:queue">${ico('inbox')}Open queue${q.length ? ` · ${q.length}` : ''}</button></div></div>
+          <button type="button" class="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-emerald-700 shadow hover:bg-emerald-50" data-nav="pharmacy:queue">${ico('inbox')}Open queue${q.length ? ` · ${q.length}` : ''}</button>
+          <button type="button" class="inline-flex h-10 items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold text-white ring-1 ring-white/30 hover:bg-white/25" data-nav="pharmacy:pos">${ico('shopping-cart')}New counter sale</button></div></div>
       ${tiles([tile('inbox', 'sky', 'Prescriptions waiting', q.length), tile('pill', 'emerald', 'Dispensed today', t.rx), tile('indian-rupee', 'teal', 'Sales today', inr(t.sales)), tile('clock', due.length ? 'rose' : 'slate', 'Unpaid slips', due.length, due.length ? inr(due.reduce((a, i) => a + i.total - i.paid, 0)) : '')])}
       <div class="grid gap-5 xl:grid-cols-3">
         <div class="${card} xl:col-span-2">${cardHead('Waiting to dispense', 'Newest first — sent by doctors or uploaded at the front desk', btn('ghost', 'All', 'arrow-right', 'data-nav="pharmacy:queue"', 'h-8 px-3'))}${queueList(q.slice(0, 5))}</div>
         <div class="${card}">${cardHead('Last 14 days', 'Sales from this pharmacy')}<div class="h-56 p-4"><canvas id="phHomeChart"></canvas></div></div></div>
       <div class="${card}">${cardHead('Payment slips today', `${t.bills} slips · ${inr(t.collected)} collected`, btn('ghost', 'Sales & slips', 'arrow-right', 'data-nav="pharmacy:sales"', 'h-8 px-3'))}${slipTable(slips(p.id).filter(i => i.date === todayISO()))}</div>
-      ${note('sky', 'info', 'This is a <b>pharmacy account</b>: one login for the whole counter. Medicine bulk upload (CSV / Excel), purchase orders and stock come in a later phase.')}
+      ${window.PGShop ? window.PGShop.homeCard(p.id) : ''}
+      ${note('sky', 'info', 'This is a <b>pharmacy account</b>: one login for the whole counter. Medicine bulk upload (CSV / Excel) and purchase orders come in a later phase.')}
     </div>`;
     const s = series(p, 14);
     chart(document.getElementById('phHomeChart'), { type: 'bar', data: { labels: s.map(x => fmtShort(x.date)), datasets: [{ data: s.map(x => x.sales), backgroundColor: s.map((x, i) => i === s.length - 1 ? '#059669' : 'rgba(5,150,105,.35)'), borderRadius: 6, maxBarThickness: 22 }] },
@@ -102,10 +106,12 @@
 
   /* ---------------- dispense → payment slip ---------------- */
   const qtyOf = i => i.qty || (i.freq === 'SOS' ? 6 : (i.freq || '1-0-1').split('-').reduce((a, b) => a + +b, 0) * (parseInt(i.dur, 10) || 5));
-  const unit = name => { const x = D().drugs.find(y => y.name === name); return x ? Math.round(x.price / 10 * 100) / 100 : 0; };
+  const Shop = () => window.PGShop;
+  const unit = name => { const x = Shop().prodByName(name); return x ? Shop().unitMrp(ui.phDisp || (defaultFor() || {}).id, x) : 0; };
   on('ph-dispense', el => {
     const d = D(), r = d.prescriptions.find(x => x.id === el.dataset.id); if (!r) return;
     const pt = d.patients.find(x => x.mrn === r.mrn) || {};
+    ui.phDisp = phOf(r);
     ui.phLines = (r.items.length ? r.items : [{ drug: d.drugs[0].name, freq: '1-0-1', dur: '5 days' }]).map(i => ({ drug: i.drug, freq: i.freq, dur: i.dur, note: i.note, qty: qtyOf(i) }));
     modal({ title: `Dispense ${r.id}`, sub: `${esc(r.patient)} · ${esc(r.doctor)}${S().isScan(r) ? ' · read the photo and pick the medicines' : ''}`, icon: 'pill', tone: 'emerald', size: 'max-w-5xl', ok: 'Dispense & create slip',
       body: `<div class="grid gap-5 lg:grid-cols-2"><div class="lg:sticky lg:top-0 lg:self-start">${S().isScan(r) ? S().sheet(r, 0) : window.PGCare.rxSheet(r)}</div>
@@ -117,11 +123,15 @@
       onSubmit: f => {
         const lines = ui.phLines.filter(l => l.drug && l.qty > 0); if (!lines.length) { toast('Add at least one medicine', '', 'amber', 'pill'); return false; }
         const ph = phById(phOf(r)) || defaultFor();
-        lines.forEach(l => { const x = d.drugs.find(y => y.name === l.drug); if (x && x.stock) x.stock -= Math.min(x.stock, l.qty); });
+        if (!lines.some(l => Shop().avail(ph.id, (Shop().prodByName(l.drug) || {}).id) > 0)) { toast('Nothing in stock', `None of these medicines are on the shelf at ${ph.name}. Receive or transfer stock first.`, 'rose', 'package-x'); return false; }
+        let id = 'PHB-' + (5100 + slips().length); while (d.invoices.some(i => i.id === id)) id = 'PHB-' + (+id.slice(4) + 1);
+        const got = Shop().dispense(ph.id, lines, r.id);   // takes stock FEFO through the ledger
         r.items = lines.map(({ drug, freq, dur, note }) => ({ drug, freq, dur, note: note || '' })); r.status = 'dispensed'; r.dispensedBy = ph ? ph.name : me().person;
-        const total = Math.round(lines.reduce((a, l) => a + l.qty * unit(l.drug), 0));
-        const slip = { id: 'PHB-' + (5100 + slips().length), kind: 'pharmacy', pharmacy: ph && ph.id, rx: r.id, patient: r.patient, mrn: r.mrn, date: todayISO(), time: nowTime(),
-          items: lines.map(l => ({ desc: l.drug, qty: l.qty, rate: unit(l.drug) })), total, paid: 0, mode: '', status: 'due', payer: 'Self' };
+        const sub = got.items.reduce((a, l) => a + l.qty * l.rate, 0), total = Math.round(sub), items = got.items.slice();
+        if (Math.abs(total - sub) > 0.004) items.push({ desc: 'Round off', qty: 1, rate: Math.round((total - sub) * 100) / 100 });
+        if (got.short.length) setTimeout(() => toast('Short supply', `Not enough stock: ${got.short.join(', ')}. The slip has only what was handed over.`, 'amber', 'package-x'), 400);
+        const slip = { id, kind: 'pharmacy', pharmacy: ph && ph.id, rx: r.id, patient: r.patient, mrn: r.mrn, date: todayISO(), time: nowTime(),
+          items, total, paid: 0, mode: '', status: 'due', payer: 'Self', gst: got.gst };
         d.invoices.unshift(slip); ui.flash = slip.id;
         audit('pill', 'emerald', `<b>${who()}</b> dispensed ${r.id} for ${esc(r.patient)} · slip ${slip.id} (${inr(total)})`);
         if (f.elements.pay.value === 'now') setTimeout(() => window.PGInvoice.collect(slip.id), 30);
@@ -134,7 +144,7 @@
   });
   function drawLines() {
     const d = D(), box = document.getElementById('phLines'); if (!box) return;
-    box.innerHTML = ui.phLines.map((l, i) => { const s = d.drugs.find(x => x.name === l.drug);
+    box.innerHTML = ui.phLines.map((l, i) => { const x0 = Shop().prodByName(l.drug), s = x0 && { stock: Shop().avail(ui.phDisp, x0.id) };
       return `<div class="rounded-xl border border-slate-200 p-2.5 dark:border-slate-700"><div class="grid grid-cols-12 items-center gap-2">
         <select class="field col-span-11 !h-9" data-l="${i}" data-k="drug" aria-label="Medicine">${d.drugs.map(x => `<option ${x.name === l.drug ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         <button type="button" class="col-span-1 rounded-lg p-1.5 text-slate-400 hover:text-rose-600" data-pg="phl-del" data-i="${i}" aria-label="Remove">${ico('trash-2')}</button>
@@ -143,7 +153,8 @@
         <label class="col-span-2"><span class="sr-only">Quantity</span><input type="number" min="0" class="field !h-9 tabular-nums" data-l="${i}" data-k="qty" value="${l.qty}"/></label>
         <span class="col-span-4 text-right text-xs"><span class="block font-semibold tabular-nums">${inr(l.qty * unit(l.drug))}</span>${s ? (s.stock === 0 ? badge('rose', 'Out of stock') : s.stock < l.qty ? badge('amber', `Only ${s.stock}`) : `<span class="text-slate-400">${inr(unit(l.drug))} each</span>`) : ''}</span></div></div>`; }).join('');
     const tot = ui.phLines.reduce((a, l) => a + l.qty * unit(l.drug), 0);
-    document.getElementById('phTotal').innerHTML = `<div class="flex justify-between text-slate-500"><span>${ui.phLines.length} item${ui.phLines.length === 1 ? '' : 's'} · prices incl. 12% GST</span><span class="tabular-nums">GST ${inr(tot - tot / 1.12)}</span></div>
+    const gst = ui.phLines.reduce((a, l) => a + Shop().gstOf(l.drug, l.qty * unit(l.drug)), 0);
+    document.getElementById('phTotal').innerHTML = `<div class="flex justify-between text-slate-500"><span>${ui.phLines.length} item${ui.phLines.length === 1 ? '' : 's'} · MRP incl. GST · picked FEFO from ${esc((phById(ui.phDisp) || {}).name || 'stock')}</span><span class="tabular-nums">GST ${inr(gst)}</span></div>
       <div class="mt-1 flex items-center justify-between"><span class="font-semibold">Slip total</span><span class="text-xl font-bold tabular-nums">${inr(tot)}</span></div>`;
     H().icons();
   }
@@ -197,11 +208,11 @@
           <div class="mt-4 grid grid-cols-3 gap-2 text-center">${[['Sales', inr(x.sales)], ['Bills', x.bills.toLocaleString('en-IN')], ['Avg bill', inr(x.bills ? x.sales / x.bills : 0)]].map(([l, v]) => `<div class="rounded-xl bg-slate-50 px-2 py-2 dark:bg-slate-800/60"><p class="text-sm font-bold tabular-nums">${v}</p><p class="text-[11px] text-slate-500">${l}</p></div>`).join('')}</div>
           <div class="mt-3 h-10"><canvas id="phSpark${i}"></canvas></div>
           <div class="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-700">${ico('key-round', 'h-3.5 w-3.5 text-slate-400')}<span class="flex-1 truncate"><b class="font-mono">${esc(p.login.user)}</b> · last sign-in ${esc(p.login.last)}</span>${q ? badge('sky', q + ' waiting') : ''}</div>
-          <div class="mt-4 flex flex-wrap gap-2">${btn('soft', 'Analytics', 'chart-line', `data-pg="ph-stats" data-id="${p.id}"`, 'h-8 px-3')}${btn('ghost', 'Login', 'key-round', `data-pg="ph-login" data-id="${p.id}"`, 'h-8 px-3')}${btn('ghost', off ? 'Activate' : 'Pause', off ? 'play' : 'pause', `data-pg="ph-toggle" data-id="${p.id}"`, 'h-8 px-3')}</div></div></article>`; }).join('')}</div>
+          <div class="mt-4 flex flex-wrap gap-2">${btn('soft', 'Analytics', 'chart-line', `data-pg="ph-stats" data-id="${p.id}"`, 'h-8 px-3')}${btn('ghost', 'Stock', 'boxes', `data-pg="shop-open" data-id="${p.id}"`, 'h-8 px-3')}${btn('ghost', 'Login', 'key-round', `data-pg="ph-login" data-id="${p.id}"`, 'h-8 px-3')}${btn('ghost', off ? 'Activate' : 'Pause', off ? 'play' : 'pause', `data-pg="ph-toggle" data-id="${p.id}"`, 'h-8 px-3')}</div></div></article>`; }).join('')}</div>
       <div class="${card}">${cardHead('Compare', `Last ${n} days`)}${table(['Pharmacy', 'Bills', 'Prescriptions', 'Sales', 'Collected', 'Dues', 'Share'], st.map((x, i) => `<tr>${td0(`<span class="inline-flex items-center gap-2 font-medium"><span class="h-2.5 w-2.5 rounded-full" style="background:${PAL[i % PAL.length]}"></span>${esc(x.p.name)}</span>`)}
         ${td(x.bills.toLocaleString('en-IN'), 'tabular-nums')}${td(x.rx.toLocaleString('en-IN'), 'tabular-nums')}${td(inr(x.sales), 'text-right font-semibold tabular-nums')}${td(inr(x.coll), 'text-right tabular-nums')}${td(inr(x.sales - x.coll), 'text-right tabular-nums text-rose-600')}
         ${td(`<div class="flex items-center gap-2"><div class="h-2 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full rounded-full" style="width:${x.sales / tot * 100}%;background:${PAL[i % PAL.length]}"></div></div><span class="text-xs tabular-nums">${Math.round(x.sales / tot * 100)}%</span></div>`)}</tr>`).join(''), { min: '760px' })}</div>
-      ${note('sky', 'info', 'Coming later for each pharmacy: medicine master <b>bulk upload (CSV / Excel)</b>, purchase orders and goods receipt, and stock. Not designed in this demo yet.')}
+      ${note('sky', 'info', 'Each pharmacy has its own <b>Counter (POS)</b> and batch-wise <b>Stock</b> — open them from the card. Coming later: medicine master <b>bulk upload (CSV / Excel)</b> and purchase orders.')}
     </div>`;
     const labels = st[0].s.map(x => fmtShort(x.date));
     chart(document.getElementById('phAdmChart'), { type: 'line', data: { labels, datasets: st.map((x, i) => ({ label: x.p.name, data: x.s.map(y => y.sales), borderColor: PAL[i % PAL.length], backgroundColor: PAL[i % PAL.length], tension: .35, pointRadius: 0, borderWidth: 2 })) },

@@ -82,8 +82,22 @@
     H().icons();
   }
 
+  /* Setup flow published from the Platform Console (Doc 09 §1). Falls back to the built-in list. */
+  function publishedFlow() {
+    let flows = null; try { flows = JSON.parse(localStorage.getItem('hms-setup-flows') || 'null'); } catch (err) {}
+    return flows && flows[T().slug === 'moon' ? 'clinic' : 'hospital'];
+  }
   function checklistSteps() {
     const t = T(), e = t.employees.filter(x => x.active);
+    const flow = publishedFlow();
+    if (flow) {
+      const rp = e.filter(x => x.rolePending).length, pl = e.filter(x => x.login === 'requested' || x.login === 'invited').length;
+      const DONE = { profile: true, gst: true, branches: true, departments: true, staff: e.length >= 5, roles: !rp, logins: !pl, doctors: t.doctors.length > 0,
+        fees: true, slots: true, channels: true, wards: t.wards.length > 0, account: t.slug === 'sun', posbill: true };
+      return flow.steps.filter(s => !s.tm || H().modOn(s.tm)).map(s => ({ icon: s.icon, title: s.title, nav: s.nav, required: s.required, done: !!DONE[s.key],
+        sub: (s.required ? '' : 'Optional · ') + (s.key === 'logins' && pl ? `${pl} invited / requested` : s.key === 'roles' && rp ? `${rp} waiting for a role` : s.rule),
+        login: s.key === 'logins' ? 'pending' : s.key === 'roles' && rp ? 'rolepending' : null }));
+    }
     const rolePending = e.filter(x => x.rolePending).length;
     const pendingLogin = e.filter(x => x.login === 'requested' || x.login === 'invited').length;
     const noLogin = e.filter(x => x.login === 'none').length;
@@ -99,13 +113,16 @@
 
   function checklistHTML() {
     const steps = checklistSteps(), done = steps.filter(s => s.done).length, next = steps.findIndex(s => !s.done);
-    const pct = Math.round(done / steps.length * 100);
+    const pct = Math.round(done / steps.length * 100), flow = publishedFlow();
+    // a long flow shows the next 6 open steps; the rest are summarised under the grid
+    const shown = flow ? steps.map((s, i) => ({ ...s, i })).filter(s => !s.done).slice(0, 6) : steps.map((s, i) => ({ ...s, i }));
+    const reqLeft = steps.filter(s => s.required && !s.done && s.nav !== 'dashboard:overview').length;   // the go-live step itself doesn't count
     return `<div id="adminChecklist" class="mb-5 overflow-hidden rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50 via-white to-white shadow-card dark:border-teal-500/20 dark:from-teal-500/10 dark:via-slate-900 dark:to-slate-900">
       <div class="flex flex-wrap items-center gap-4 px-5 py-4">
         <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-teal-600 text-white shadow-sm"><i data-lucide="list-checks" class="h-5 w-5"></i></span>
         <div class="min-w-0 flex-1">
           <p class="font-semibold text-slate-900 dark:text-white">Set up ${esc(T().name)}</p>
-          <p class="text-[13px] text-slate-500 dark:text-slate-400">People first: add employees, give each a role, then issue their logins.</p>
+          <p class="text-[13px] text-slate-500 dark:text-slate-400">${flow ? `${esc(flow.label)} setup flow v${flow.version}, set by HMS · ${reqLeft ? `${reqLeft} required step${reqLeft > 1 ? 's' : ''} left before go-live` : 'all required steps done — you can request go-live'}` : 'People first: add employees, give each a role, then issue their logins.'}</p>
         </div>
         <div class="flex items-center gap-3">
           <div class="w-36">
@@ -119,11 +136,14 @@
       </div>
       <div class="collapse-y ${ui.checklist ? 'open' : ''}" id="chkBody"><div>
         <ol class="grid gap-3 border-t border-teal-100 p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 dark:border-slate-800">
-        ${steps.map((s, i) => `<li><button class="flex h-full w-full items-start gap-3 rounded-xl border bg-white p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900 ${i === next ? 'border-amber-300 ring-4 ring-amber-400/15 dark:border-amber-500/40' : 'border-slate-200 dark:border-slate-700'}" data-nav="${s.nav}" ${s.login ? `data-adm-login="${s.login}"` : ''}>
+        ${shown.map(({ i, ...s }) => `<li><button class="flex h-full w-full items-start gap-3 rounded-xl border bg-white p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900 ${i === next ? 'border-amber-300 ring-4 ring-amber-400/15 dark:border-amber-500/40' : 'border-slate-200 dark:border-slate-700'}" data-nav="${s.nav}" ${s.login ? `data-adm-login="${s.login}"` : ''}>
           <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${s.done ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10' : i === next ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/10' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'}"><i data-lucide="${s.done ? 'check' : s.icon}" class="h-4 w-4"></i></span>
-          <span class="min-w-0"><span class="block text-[11px] font-semibold uppercase tracking-wider ${i === next ? 'text-amber-600' : 'text-slate-400'}">${i === next ? 'Next up' : s.done ? 'Done' : 'Step ' + (i + 1)}</span>
+          <span class="min-w-0"><span class="block text-[11px] font-semibold uppercase tracking-wider ${i === next ? 'text-amber-600' : 'text-slate-400'}">${i === next ? 'Next up' : s.done ? 'Done' : 'Step ' + (i + 1)}${s.required === false ? ' · optional' : ''}</span>
           <span class="block text-sm font-semibold text-slate-900 dark:text-white">${s.title}</span><span class="block text-xs text-slate-500 dark:text-slate-400">${esc(s.sub)}</span></span></button></li>`).join('')}
-        </ol></div></div></div>`;
+        </ol>
+        ${flow ? `<p class="flex flex-wrap items-center gap-2 border-t border-teal-100 px-5 py-2.5 text-xs text-slate-500 dark:border-slate-800"><i data-lucide="circle-check" class="h-3.5 w-3.5 text-emerald-600"></i>${done} done${steps.length - done - shown.length > 0 ? ` · ${steps.length - done - shown.length} more after these` : ''}
+          ${reqLeft ? '' : `<button class="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700" data-adm-act="golive"><i data-lucide="rocket" class="h-3.5 w-3.5"></i>Request go-live</button>`}</p>` : ''}
+        </div></div></div>`;
   }
 
   function roleNoticeHTML() {
@@ -806,6 +826,7 @@
     const a = t.closest('[data-adm-act]'); if (!a) return;
     switch (a.dataset.admAct) {
       case 'add': return openWizard(a.dataset.admType);
+      case 'golive': return H().toast('Go-live requested', 'HMS has been notified and will confirm within one working day.', 'emerald', 'rocket');
       case 'toggle-checklist': {
         ui.checklist = !ui.checklist;
         $('#chkBody')?.classList.toggle('open', ui.checklist);

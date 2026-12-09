@@ -75,6 +75,7 @@
       card: sun ? { brand: 'Visa', last4: '4242', exp: '08/28', name: 'Sun Hospital Pvt Ltd' } : { brand: 'RuPay', last4: '6071', exp: '03/27', name: 'Moon Clinic' },
       usage: sun ? { users: 112, patients: 18420, storage: 86.4, wa: 6120 } : { users: 11, patients: 3870, storage: 12.4, wa: 940 },
       credits: { wa: sun ? 10000 : 1000, sms: sun ? 25000 : 2000 }, invoices: [],
+      state: 'active', proofs: [], pendingChange: null,   // state: active | expired | verifying (Doc 08 §6)
     };
     const amt = PRICE[t.plan][sub.cycle];
     for (let i = 0; i < (sun ? 3 : 6); i++) {
@@ -233,6 +234,7 @@
     };
     const cancelling = s.status === 'cancelling';
     c.innerHTML = `<div class="fade-in space-y-5">
+      ${renewPanel(s, price)}
       ${cancelling ? note('amber', 'calendar-x', `Your subscription is set to end on <b>${fmtDate(s.renews)}</b>. Everything keeps working until then, and your data stays exportable for 90 days after. <button class="font-semibold underline" data-pg="sub-resume">Resume subscription</button>`) : ''}
       <div class="grid gap-5 xl:grid-cols-3">
         <section class="relative overflow-hidden rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-600 to-teal-800 p-6 text-white shadow-card xl:col-span-2 dark:border-teal-500/30">
@@ -245,15 +247,15 @@
             <span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">${ico(cancelling ? 'calendar-x' : 'circle-check', 'h-3.5 w-3.5')}${cancelling ? 'Ends ' + fmtDate(s.renews) : 'Active'}</span>
           </div>
           <div class="relative mt-6 grid gap-4 sm:grid-cols-3">
-            ${[['calendar-clock', cancelling ? 'Access until' : 'Renews on', fmtDate(s.renews), `${daysLeft} days left`], ['credit-card', 'Pays with', `${esc(s.card.brand)} •••• ${esc(s.card.last4)}`, 'Expires ' + esc(s.card.exp)],
+            ${[['calendar-clock', cancelling ? 'Access until' : 'Renews on', fmtDate(s.renews), `${daysLeft} days left`], ['landmark', 'Pay by', 'Bank transfer / UPI', 'Verified by HMS in 1 working day'],
               ['receipt', 'Next invoice', cancelling ? '—' : inr(price * 1.18), cancelling ? 'No further charges' : 'incl. 18% GST']].map(([i, l, v, x]) =>
               `<div class="rounded-xl bg-white/10 p-3"><p class="flex items-center gap-1.5 text-xs text-teal-100">${ico(i, 'h-3.5 w-3.5')}${l}</p><p class="mt-1 font-semibold">${v}</p><p class="text-[11px] text-teal-100/80">${x}</p></div>`).join('')}
           </div>
           <div class="relative mt-5 flex flex-wrap items-center gap-2">
-            <button class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-sm font-semibold text-teal-800 hover:bg-teal-50" data-pg="sub-card">${ico('credit-card')}Update payment method</button>
+            <button class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-sm font-semibold text-teal-800 hover:bg-teal-50" data-pg="sub-renew">${ico('badge-indian-rupee')}Pay &amp; submit proof</button>
             <button class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white/15 px-3.5 text-sm font-semibold hover:bg-white/25" data-pg="sub-cycle-switch">${ico('repeat')}Switch to ${s.cycle === 'yearly' ? 'monthly' : 'yearly'} billing</button>
             <span class="flex-1"></span>
-            <label class="inline-flex items-center gap-2 text-sm text-teal-50">Auto-renew ${sw(s.autoRenew && !cancelling, `data-pg="sub-autorenew" ${cancelling ? 'disabled' : ''}`)}</label>
+            <span class="inline-flex items-center gap-1.5 text-xs text-teal-100">${ico('bell', 'h-3.5 w-3.5')}Reminders 15 · 7 · 3 · 1 days before</span>
           </div>
         </section>
         <section class="${card} p-6">
@@ -286,6 +288,9 @@
           </article>`; }).join('')}</div>
       </section>
 
+      ${s.proofs.length ? `<section class="${card}">${cardHead('Payments you submitted', 'HMS matches each one with its bank statement, usually within one working day.')}
+        ${table(['Reference', 'Submitted', 'For', 'Paid into', 'Amount', 'Status'], s.proofs.map(p => `<tr>${td0(`<span class="font-mono text-[13px] font-semibold">${esc(p.utr)}</span><span class="block text-[11px] text-slate-400">${esc(p.method)}</span>`)}${td(fmtDate(p.date))}${td(esc(p.label))}${td(`<span class="text-xs">${esc(p.into)}</span>`)}
+          ${td(`<span class="font-semibold tabular-nums">${inr(p.amount)}</span>`, 'text-right')}${td(p.status === 'verified' ? badge('emerald', 'Verified', 'badge-check') : badge('amber', 'Waiting for HMS', 'clock'), 'pr-5')}</tr>`).join(''), { min: '720px' })}</section>` : ''}
       <section class="${card}">
         ${cardHead('Subscription invoices', `GST invoices from the HMS platform to ${esc(a.account.org.legal || t.name)}. GSTIN on invoice: <span class="font-mono">${esc(a.account.org.gstin || '—')}</span>`, btn('ghost', 'Billing address', 'map-pin', 'data-nav="account"'))}
         ${table(['Invoice', 'Date', 'Period', 'Plan', 'Paid with', 'Amount', ''], s.invoices.map(iv => `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
@@ -300,6 +305,55 @@
       </div>
     </div>`;
   }
+
+  /* ---------------- manual renewal (Doc 08 §6–7) ---------------- */
+  const PAY_TO = { bank: { holder: 'HMS Cloud Technologies Pvt Ltd', bank: 'HDFC Bank', number: '50200071234419', ifsc: 'HDFC0001234', branch: 'Park Street, Kolkata' }, upi: 'hmscloud@hdfcbank' };
+  function renewPanel(s, price) {
+    if (s.state === 'active') return '';
+    const due = Math.round(price * 1.18);
+    if (s.state === 'verifying') return note('amber', 'clock', `<b>Payment submitted — waiting for HMS to verify.</b> Your staff still see “subscription ended” until then. This usually takes one working day; you’ll get an email and WhatsApp when it’s done.`);
+    return `<section class="overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-card dark:border-rose-500/30 dark:bg-slate-900">
+      <div class="flex flex-wrap items-center gap-4 bg-rose-50 px-5 py-4 dark:bg-rose-500/10"><span class="grid h-11 w-11 place-items-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/15">${ico('calendar-x', 'h-5 w-5')}</span>
+        <div class="min-w-0 flex-1"><p class="font-semibold text-rose-800 dark:text-rose-200">Your subscription ended on ${fmtDate(s.renews)}</p><p class="text-sm text-rose-700/80 dark:text-rose-300/80">Staff can’t use HMS until you renew. Patients can still open their own reports. No data has been deleted.</p></div>
+        ${btn('danger', `Renew — pay ${inr(due)}`, 'rotate-ccw', 'data-pg="sub-renew"', 'h-10 px-4')}</div></section>`;
+  }
+  function openRenew(o = {}) {
+    const t = T(), s = A().sub, price = PRICE[t.plan][s.cycle], amount = o.amount || Math.round(price * 1.18), label = o.label || `${PLANS[t.plan].label} · ${s.cycle === 'yearly' ? '1 year' : '1 month'} renewal`;
+    let qr = ''; try { const q = qrcode(0, 'M'); q.addData(`upi://pay?pa=${PAY_TO.upi}&pn=HMS Cloud&am=${amount}&tn=${encodeURIComponent(label)}`); q.make(); qr = q.createSvgTag(3, 0); } catch (e) {}
+    modal({ title: 'Pay & submit proof', icon: 'badge-indian-rupee', size: 'max-w-2xl', sub: `${esc(label)} · <b>${inr(amount)}</b> incl. 18% GST`, ok: 'Submit for verification',
+      body: `<div class="grid gap-5 md:grid-cols-2">
+        <div><p class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">1 · Pay HMS Cloud</p>
+          <div class="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><p class="mb-2 flex items-center gap-2 font-semibold">${ico('landmark', 'h-4 w-4 text-sky-600')}Bank transfer (NEFT / IMPS / RTGS)</p>
+            ${[['Name', PAY_TO.bank.holder], ['Bank', PAY_TO.bank.bank], ['Account', PAY_TO.bank.number], ['IFSC', PAY_TO.bank.ifsc]].map(([k, v]) => `<p class="flex justify-between gap-2 py-0.5"><span class="text-slate-500">${k}</span><span class="text-right font-mono text-[13px]">${v}</span></p>`).join('')}</div>
+          <div class="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><div class="rounded-lg bg-white p-1 [&_svg]:h-24 [&_svg]:w-24">${qr}</div>
+            <div><p class="font-semibold">UPI</p><p class="font-mono text-[13px]">${PAY_TO.upi}</p><p class="mt-1 text-xs text-slate-500">Scan with any UPI app — amount is pre-filled.</p></div></div>
+          <p class="mt-2 text-[11px] text-slate-500">Only pay into these accounts. HMS will never ask you to pay into a personal account.</p></div>
+        <div><p class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">2 · Tell us you paid</p>
+          <div class="grid gap-3">${field('utr', 'UTR / reference number', { req: true, mono: true, ph: '12–22 characters from your bank SMS' })}
+            <div class="grid grid-cols-2 gap-3">${field('amt', 'Amount paid', { req: true, value: amount, type: 'number' })}${field('date', 'Paid on', { req: true, type: 'date', value: iso(new Date()) })}</div>
+            ${field('into', 'Paid into', { opts: ['HDFC Bank ••••4419', 'UPI hmscloud@hdfcbank'] })}
+            <label class="block"><span class="mb-1.5 block text-[13px] font-medium text-slate-700 dark:text-slate-300">Screenshot or bank receipt</span><input type="file" name="file" accept="image/*,.pdf" class="block w-full text-sm text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-teal-700 dark:file:bg-teal-500/10 dark:file:text-teal-300"></label></div></div></div>`,
+      onSubmit: f => {
+        const v = readForm(f, ['utr', 'amt', 'date']); if (!v) return false;
+        if (!/^[A-Za-z0-9]{10,22}$/.test(v.utr.replace(/\s/g, ''))) { setErr(f, 'utr', '10–22 letters or digits'); return false; }
+        s.proofs.unshift({ utr: v.utr.replace(/\s/g, '').toUpperCase(), method: /^\d{12}$/.test(v.utr) ? 'UPI' : 'NEFT/IMPS', amount: +v.amt, date: v.date, into: v.into, label, status: 'pending' });
+        if (o.change) s.pendingChange = o.change;
+        if (s.state === 'expired') s.state = 'verifying';
+        audit('badge-indian-rupee', 'amber', `<b>${who()}</b> submitted payment proof ${inr(+v.amt)} (${esc(v.utr)}) for ${esc(label)}`);
+        toast('Payment submitted', 'HMS will verify it against the bank statement — usually within 1 working day.', 'teal', 'send');
+        H().refresh(false);
+      } });
+  }
+  on('sub-renew', () => openRenew());
+  window.HMSSub = {
+    state: () => A().sub.state,
+    expire() { const s = A().sub; s.state = 'expired'; s.renews = iso(addDays(new Date(), -1)); },
+    verify() { const s = A().sub, t = T(); const p = s.proofs.find(x => x.status === 'pending'); if (!p) return false;
+      p.status = 'verified'; if (s.pendingChange) { t.plan = s.pendingChange.to; s.cycle = s.pendingChange.cycle; H().state.plan = t.plan; H().state.modules = new Set(PLANS[t.plan].modules); s.pendingChange = null; }
+      const d = new Date(Math.max(new Date(), new Date(s.renews))); s.cycle === 'yearly' ? d.setFullYear(d.getFullYear() + 1) : d.setMonth(d.getMonth() + 1); s.renews = iso(d); s.state = 'active'; s.status = 'active';
+      const amt = Math.round(p.amount / 1.18); s.invoices.unshift({ id: `HMS-${d.getFullYear()}-${String(2100 + s.invoices.length).padStart(5, '0')}`, date: iso(new Date()), period: p.label, plan: PLANS[t.plan].label, amount: amt, gst: p.amount - amt, status: 'paid', method: `${p.method} ${p.utr}` });
+      audit('badge-check', 'emerald', `HMS verified your payment ${inr(p.amount)} — active until ${fmtDate(s.renews)}`); return true; },
+  };
 
   on('sub-autorenew', el => { const s = A().sub; s.autoRenew = !s.autoRenew; el.setAttribute('aria-checked', s.autoRenew);
     audit('repeat', 'teal', `<b>${who()}</b> turned auto-renew ${s.autoRenew ? 'on' : 'off'}`);
@@ -319,9 +373,10 @@
     modal({ title: up ? 'Upgrade plan' : to === from ? 'Change billing cycle' : 'Downgrade plan', icon: up ? 'arrow-up-right' : 'repeat', sub: `${PLANS[from].label} (${s.cycle}) → <b>${PLANS[to].label} (${cycle})</b>`, size: 'max-w-md',
       body: `<div class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
           ${row(`${PLANS[to].label} · ${cycle}`, inr(newPrice))}${row(`Unused ${PLANS[from].label} (${daysLeft} days)`, '− ' + inr(credit))}${row('GST 18%', inr(gst))}${row(due ? 'Charged today' : 'Due today', inr(due + gst), true)}</div>
-        <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">${due ? `Charged to ${esc(s.card.brand)} •••• ${esc(s.card.last4)}. A GST invoice is emailed to the billing contact.` : 'Takes effect now; the new price applies from your next renewal.'}</p>${warn ? `<div class="mt-3">${warn}</div>` : ''}`,
+        <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">${due ? 'Pay the difference by bank transfer or UPI and submit proof. The new plan starts as soon as HMS verifies the payment.' : 'Takes effect now; the new price applies from your next renewal.'}</p>${warn ? `<div class="mt-3">${warn}</div>` : ''}`,
       ok: due ? `Pay ${inr(due + gst)} & ${up ? 'upgrade' : 'switch'}` : 'Confirm change',
       onSubmit: () => {
+        if (due) { setTimeout(() => openRenew({ amount: due + gst, label: `${up ? 'Upgrade' : 'Switch'} to ${PLANS[to].label} (${cycle})`, change: { to, cycle } }), 260); return; }
         runSteps({ title: up ? 'Upgrading your plan' : 'Updating subscription', icon: 'gem',
           steps: [ 'Calculating prorated amount', ...(due ? [`Charging ${s.card.brand} •••• ${s.card.last4}`, 'Waiting for bank confirmation (3-D Secure)'] : []), 'Generating GST invoice', `Applying ${PLANS[to].label} modules & limits`, 'Refreshing menus for all signed-in staff' ],
           done: { title: `You’re on ${PLANS[to].label}`, text: `${cycle === 'yearly' ? 'Yearly' : 'Monthly'} billing · ${LIMITS[to].branches} branch${LIMITS[to].branches > 1 ? 'es' : ''}, ${LIMITS[to].users} staff logins. New modules appear in the menu now.` },

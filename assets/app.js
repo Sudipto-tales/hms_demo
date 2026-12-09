@@ -200,6 +200,7 @@
     const key = pageKey(id);
     const top = id.split(':')[0];
     if (!canOpen(id)) { if (!opts.silent) toast('No access', `${ROLES[state.role].label} can’t open ${pageTitle(id)}.`, 'rose', 'lock'); return; }
+    if (subLocked(id)) return renderExpired(id);
     state.active = id;
     state.open.add(top);
     renderNav();
@@ -225,6 +226,38 @@
     if (!opts.noScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   const rerenderPage = () => navigate(state.active, { silent: true, noScroll: true });
+
+  /* Subscription ended (Doc 08 §6): the Tenant Admin can only open Subscription and Account Details;
+   * everyone else sees "contact your organisation". Patients keep their portal. */
+  const isTenantAdmin = () => ROLES[state.role].tenantRole === 'admin';
+  const subState = () => (window.HMSSub ? HMSSub.state() : 'active');
+  const subLocked = id => !isPatient() && subState() !== 'active' && !(isTenantAdmin() && ['subscription', 'account'].includes(id));
+  function renderExpired(id) {
+    state.active = id; renderNav();
+    $('#page-dashboard').classList.add('hidden'); $('#page-placeholder').classList.remove('hidden'); $('#pageActions').classList.add('hidden');
+    const t = T(), adm = t.employees.find(e => e.role === 'admin') || {}, verifying = subState() === 'verifying';
+    $('#crumb').textContent = 'Subscription ended'; $('#pageTitle').textContent = isTenantAdmin() ? 'Renew your subscription' : 'Subscription ended';
+    $('#pageSub').textContent = `${t.name} · ${t.slug}.hms.com`;
+    $('#page-placeholder').innerHTML = `<div class="fade-in mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-card dark:border-slate-800 dark:bg-slate-900">
+      <span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl ${TONES[verifying ? 'amber' : 'rose']}"><i data-lucide="${verifying ? 'clock' : 'calendar-x'}" class="h-7 w-7"></i></span>
+      ${isTenantAdmin() ? `
+        <h2 class="mt-5 text-xl font-semibold text-slate-900 dark:text-white">${verifying ? 'Payment received — waiting for verification' : `${esc(t.name)}’s HMS subscription has ended`}</h2>
+        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">${verifying ? 'HMS is matching your payment with the bank statement. Your staff get access back as soon as it’s verified (usually within one working day).' : 'Your staff can’t sign in to work until you renew. No data has been deleted, and patients can still open their own reports.'}</p>
+        <div class="mt-6 flex flex-wrap justify-center gap-2">
+          <button class="inline-flex h-10 items-center gap-2 rounded-xl bg-teal-600 px-5 text-sm font-semibold text-white hover:bg-teal-700" data-nav="subscription"><i data-lucide="${verifying ? 'receipt' : 'rotate-ccw'}" class="h-4 w-4"></i>${verifying ? 'View subscription' : 'Renew subscription'}</button>
+          <button class="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" data-nav="account"><i data-lucide="landmark" class="h-4 w-4"></i>Account details</button></div>`
+      : `
+        <h2 class="mt-5 text-xl font-semibold text-slate-900 dark:text-white">Your organisation’s subscription has ended</h2>
+        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">HMS is paused for ${esc(t.name)} until the subscription is renewed. Please contact your administrator to renew it.</p>
+        <div class="mx-auto mt-6 flex max-w-sm items-center gap-3 rounded-xl border border-slate-200 p-3 text-left dark:border-slate-700">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-teal-50 text-sm font-bold text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">${esc(initials(adm.name || 'Admin'))}</span>
+          <div class="min-w-0 flex-1"><p class="text-sm font-semibold text-slate-900 dark:text-white">${esc(adm.name || 'Hospital administrator')}</p><p class="text-xs text-slate-500">Administrator · ${esc(adm.phone || '')}</p></div>
+          <a href="tel:${esc(adm.phone || '')}" class="rounded-lg p-2 text-teal-700 hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-500/10" aria-label="Call"><i data-lucide="phone" class="h-4 w-4"></i></a></div>
+        <p class="mt-4 text-xs text-slate-400">${verifying ? 'Your administrator has paid — access returns once HMS verifies it.' : 'Your work is safe. Nothing has been deleted.'}</p>
+        <button class="mt-5 inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" data-action="sign-out"><i data-lucide="log-out" class="h-4 w-4"></i>Sign out</button>`}
+    </div>`;
+    icons(); renderFeatureInfo(); closeMobileSidebar();
+  }
 
   function renderPlaceholder(id) {
     const info = PAGE_INFO[id] || PAGE_INFO[pageKey(id)] || PAGE_INFO.dashboard;
@@ -656,7 +689,7 @@
     $('#apptDate').textContent = TODAY.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + T().branches[state.branch].split(' · ')[0];
     // stay on the current page if still allowed (re-render it with the new role/data), else go home
     if (!canOpen(state.active)) navigate('dashboard:overview', { silent: true });
-    else if (state.active !== 'dashboard:overview' || isPatient() || PAGES['home:' + state.role] || !$('#page-placeholder').classList.contains('hidden')) rerenderPage();
+    else if (state.active !== 'dashboard:overview' || isPatient() || PAGES['home:' + state.role] || subLocked(state.active) || !$('#page-placeholder').classList.contains('hidden')) rerenderPage();
   }
 
   /* ---------------- theme ---------------- */
@@ -706,6 +739,8 @@
     { id: 'discharge', icon: 'bed-double',         tone: 'violet',  title: 'Discharge a patient',      text: 'Frees a bed on the ward board', module: 'ipd' },
     { id: 'session',   icon: 'monitor-smartphone', tone: 'amber',   title: 'Login on another device',  text: 'Single active session — this one is signed out' },
     { id: 'suspend',   icon: 'ban',                tone: 'slate',   title: 'SaaS admin suspends tenant', text: 'Realtime cut-off of all sessions' },
+    { id: 'expire',    icon: 'calendar-x',         tone: 'rose',    title: 'Subscription expires',     text: 'Admin gets Renew; other staff get “contact your organisation”' },
+    { id: 'verify',    icon: 'badge-check',        tone: 'emerald', title: 'Platform verifies payment', text: 'Submitted proof is verified — everything unlocks' },
   ];
   const WALKINS = ['Rohit Verma', 'Ishita Chakraborty', 'Manoj Pillai', 'Sunita Yadav', 'Abhishek Kar', 'Nisha Thomas', 'Farhan Sheikh', 'Pallavi Joshi'];
 
@@ -754,6 +789,16 @@
       systemScreen({ icon: 'monitor-smartphone', tone: 'amber', title: 'You were signed out',
         text: `This account just signed in on another device (Chrome · Android, Kolkata). Only one active session is allowed per account.`,
         foot: 'Single-session rule · Doc 06 §3', btn: 'Sign in again', onBtn: signOut });
+    }
+    if (id === 'expire') {
+      if (!window.HMSSub) return;
+      HMSSub.expire(); closeDrawer(); renderAll(false);
+      toast('Subscription expired', 'Switch “View as” between Admin and other roles to compare.', 'rose', 'calendar-x');
+    }
+    if (id === 'verify') {
+      if (!window.HMSSub) return;
+      if (!HMSSub.verify()) return toast('No payment to verify', 'As Admin: Subscription › Pay & submit proof first.', 'amber', 'info');
+      renderAll(false); toast('Payment verified by HMS', 'Subscription renewed — receipt emailed to the admin.', 'emerald', 'badge-check');
     }
     if (id === 'suspend') {
       closeDrawer();

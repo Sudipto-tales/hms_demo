@@ -48,8 +48,8 @@
   function parts(i, o) {
     const B = brand(), ac = ACCENTS[o.accent] || ACCENTS.teal, ph = i.kind === 'pharmacy' && window.PGPharmacy ? window.PGPharmacy.phById(i.pharmacy) : null;
     const pt = D().patients.find(p => p.mrn === i.mrn) || {};
-    const sub = i.items.reduce((s, x) => s + x.qty * x.rate, 0), gst = ph ? sub - sub / 1.12 : 0;
-    return { B, ac, ph, pt, sub, gst, title: ph ? 'Payment Slip' : 'Tax Invoice', st: IST[i.status] || ['slate', i.status], open: isOpen(i), lg: o.tpl === 'minimal' ? '' : logo() };
+    const sub = i.items.reduce((s, x) => s + x.qty * x.rate, 0), gst = ph ? (i.gst != null ? i.gst : sub - sub / 1.12) : 0;
+    return { B, ac, ph, pt, sub, gst, title: i.credit ? 'Credit Note' : ph ? (i.pos ? 'Tax Invoice' : 'Payment Slip') : 'Tax Invoice', st: IST[i.status] || ['slate', i.status], open: isOpen(i), lg: o.tpl === 'minimal' ? '' : logo() };
   }
   const logoBox = (x, size, round) => `<span style="width:${size}px;height:${size}px;background:${x.lg ? '#fff' : x.ac};border-radius:${round ? '999px' : '14px'}" class="grid shrink-0 place-items-center overflow-hidden text-white shadow-sm ${x.lg ? 'ring-1 ring-slate-200' : ''}">
     ${x.lg ? `<img src="${esc(x.lg)}" alt="" class="h-full w-full object-cover"/>` : `<b style="font-size:${size * 0.38}px">${esc(initials(x.B.name))}</b>`}</span>`;
@@ -78,7 +78,7 @@
         <tbody>${rows(i).map(r => `<tr class="border-b border-slate-100"><td class="px-3 py-2 text-slate-400">${r.n}</td><td class="px-3 py-2 font-medium">${esc(r.d)}</td><td class="px-3 py-2 text-right">${r.q}</td><td class="px-3 py-2 text-right">${money(r.r)}</td><td class="px-3 py-2 text-right font-medium">${money(r.a)}</td></tr>`).join('')}</tbody></table></div>
       <div class="flex flex-wrap items-end justify-between gap-4 px-6 py-4"><p class="max-w-[55%] text-xs italic text-slate-500">${esc(words(i.total))} Rupees only</p>
         <dl class="w-56 space-y-1 text-right text-xs"><div class="flex justify-between"><dt class="text-slate-500">Subtotal</dt><dd>${money(x.sub - x.gst)}</dd></div>
-          <div class="flex justify-between"><dt class="text-slate-500">${x.ph ? 'GST 12%' : 'GST'}</dt><dd>${x.ph ? money(x.gst) : 'Exempt'}</dd></div>
+          <div class="flex justify-between"><dt class="text-slate-500">${x.ph ? (i.gst != null ? 'GST (incl.)' : 'GST 12%') : 'GST'}</dt><dd>${x.ph ? money(x.gst) : 'Exempt'}</dd></div>
           <div class="flex justify-between border-t border-slate-200 pt-1 text-sm font-bold"><dt>Total</dt><dd>${money(i.total)}</dd></div>
           <div class="flex justify-between text-emerald-700"><dt>Paid${i.mode ? ` (${esc(i.mode)})` : ''}</dt><dd>${money(i.paid)}</dd></div>
           ${x.open ? `<div class="mt-1 flex justify-between rounded-lg px-2 py-1.5 text-sm font-bold text-white" style="background:${x.ac}"><dt>Balance due</dt><dd>${money(due(i))}</dd></div>` : ''}</dl></div>
