@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HMS creation flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, exact, an engineer's map of who makes what.
+   IDEA: a swimlane process sheet, the kind pinned beside an onboarding desk.
+   PICTURE: four lanes (Platform Admin, System, Tenant Admin, Staff) with numbered cards and labelled hand-offs.
+   COLOUR and TYPE: ice ground, ink text, hot pink only for the provisioning moment and the traced path; Space Grotesk + Inter.
+   LAYOUT: modest title, category switch, the board full width, then the creation-points table. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);
+  --mute:light-dark(#3d5a66,#9cc0cc);--card:light-dark(#ffffff,#0d3343);
+  --lane:light-dark(#eaf7fb,#0a2c3a);--line:light-dark(#9db9c4,#2f5a6a);
+  --hot:#ff2e7e;--hotsoft:light-dark(#ffe3ee,#4a1430)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);max-width:20ch}
+h2{font-size:28px;margin-bottom:12px}
+.lede{max-width:66ch;color:var(--mute);margin:14px 0 22px}
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-bottom:22px}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:999px;padding:3px;background:var(--card)}
+.seg button{font:500 15px Inter,sans-serif;color:var(--ink);background:none;border:0;border-radius:999px;padding:0 18px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,.card:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.hint{font-size:14px;color:var(--mute)}
+.board{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:72px;row-gap:22px;grid-template-rows:auto;padding-bottom:8px}
+.lanebg{grid-row:1/17;background:var(--lane);border-radius:14px;margin:-10px -12px;z-index:0}
+.board svg{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;color:var(--line)}
+.lh{z-index:2;padding:4px 2px 6px}
+.lh b{display:block;font:600 17px "Space Grotesk",sans-serif}
+.lh span{font-size:13px;color:var(--mute)}
+.card{position:relative;z-index:2;grid-column:var(--c);grid-row:var(--r);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px 13px;cursor:pointer;transition:opacity .2s,border-color .2s;align-self:start}
+.card.key{border:2px solid var(--hot);box-shadow:0 6px 0 var(--hotsoft)}
+.card .k{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+.card .n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font:600 13px "Space Grotesk",sans-serif}
+.card.key .n{background:var(--hot);color:#fff}
+.card h3{font:600 17px/1.2 "Space Grotesk",sans-serif;margin:8px 0 4px}
+.card p{margin:0;font-size:14px;line-height:1.45}
+.card ul{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.45}
+.card .mk{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.card .mk code{font:500 13px/1 ui-monospace,Menlo,monospace;background:var(--lane);border-radius:6px;padding:4px 6px}
+.card .tag{display:none}
+.board.tracing .card:not(.on){opacity:.32}
+.card.on{border-color:var(--hot)}
+.board svg path{fill:none;stroke:currentColor;stroke-width:1.6}
+.board svg .hot path{stroke:var(--hot);stroke-width:2.4}
+.board svg .dim{opacity:.25}
+.board svg rect{fill:var(--bg);stroke:currentColor;stroke-width:1}
+.board svg text{fill:var(--ink);font:500 11px Inter,sans-serif}
+.board svg .hot rect{stroke:var(--hot)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--mute);margin-top:18px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:2px solid var(--hot)}
+.note{font-size:13px;color:var(--mute);margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 14px "Space Grotesk",sans-serif;background:var(--lane)}
+td code{font:13px ui-monospace,Menlo,monospace}
+tr.ph td{background:var(--lane);font:600 14px "Space Grotesk",sans-serif;color:var(--mute)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media(max-width:880px){
+  .board{grid-template-columns:minmax(0,1fr);row-gap:0}
+  .lanebg,.lh,.board svg{display:none}
+  .card{grid-column:1;grid-row:auto;order:var(--n);margin-bottom:26px}
+  .card:not(:last-of-type)::after{content:"";position:absolute;left:26px;top:100%;height:26px;border-left:2px solid var(--line)}
+  .card .tag{display:inline;margin-left:auto;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tr.ph td{padding-inline-start:0}.stack tr.ph td::before{display:none}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+  <div class="wrap">
+    <h1>Who creates what, from the Platform Admin to the patient</h1>
+    <p class="lede">The Platform Admin sets up the platform and creates each tenant. The system provisions it, the Tenant Admin builds out the organisation, and staff create the day-to-day records. Click a card to trace its hand-offs.</p>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Tenant category">
+        <button type="button" data-cat="hospital" aria-pressed="true">Hospital</button>
+        <button type="button" data-cat="clinic" aria-pressed="false">Clinic</button>
+        <button type="button" data-cat="shop" aria-pressed="false">Medical Shop</button>
+      </div>
+      <span class="hint" id="example"></span>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="band" style="padding-top:8px">
+  <div class="wrap">
+    <figure style="margin:0">
+      <div class="board" id="board" role="img" aria-label="Swimlane diagram: Platform Admin creates the team, catalogue and a tenant; the system provisions it; the Tenant Admin sets up the organisation and issues logins; staff create daily records; renewals and support requests loop back to the platform.">
+        <div class="lanebg" style="grid-column:1"></div><div class="lanebg" style="grid-column:2"></div>
+        <div class="lanebg" style="grid-column:3"></div><div class="lanebg" style="grid-column:4"></div>
+        <div class="lh" style="grid-column:1;grid-row:1"><b>Platform Admin</b><span>admin.hms.com · MFA</span></div>
+        <div class="lh" style="grid-column:2;grid-row:1"><b>System</b><span>automatic</span></div>
+        <div class="lh" style="grid-column:3;grid-row:1"><b>Tenant Admin</b><span id="dom1">sun.hms.com</span></div>
+        <div class="lh" style="grid-column:4;grid-row:1"><b>Staff &amp; patients</b><span id="dom2">sun.hms.com</span></div>
+        <svg id="wires" aria-hidden="true"></svg>
+      </div>
+      <figcaption class="legend">
+        <span><i></i>Provisioning: one click creates the tenant's starting records</span>
+        <span>Labelled arrows: hand-offs between lanes</span>
+        <span>Plain arrows: next step in the same lane</span>
+      </figcaption>
+      <p class="note">Tenant names and subdomains are sample values.</p>
+    </figure>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>Creation points</h2>
+    <p class="lede" style="margin-top:0">Every record and account in the flow, who creates it, where, and the entity it is stored in (Docs 02, 05, 08, 09).</p>
+    <table class="stack">
+      <thead><tr><th>What is created</th><th>Created by</th><th>Where</th><th>Stored in</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const CATS={
+  hospital:{name:'Sun Hospital',slug:'sun',
+    setup:['Organisation profile, tax & GST','Branches and departments','Doctors & schedules, fees & tariffs','Wards & beds, lab test catalogue','Pharmacy counters','SMS / WhatsApp / email, bill template'],
+    daily:['Patients (MRN) and appointments','Consultations, prescriptions','Lab & radiology orders','Admissions, beds, emergency','Invoices, payments, dispensing','Attendance, leave, payroll'],
+    portal:['Patient portal','Registering a patient gives them an OTP login for visits, reports and bills.',['Patient']]},
+  clinic:{name:'Lotus Clinic',slug:'lotus',
+    setup:['Organisation profile','Doctors & schedules','Consultation fees, slot rules','Prescription template','SMS / WhatsApp / email','Bill / invoice template'],
+    daily:['Patients (MRN)','OPD queue and appointments','Consultations, prescriptions','Invoices and payments'],
+    portal:['Patient portal (add-on)','With the Portal add-on, registration gives the patient an OTP login.',['Patient']]},
+  shop:{name:'Care Medicos',slug:'care',
+    setup:['Organisation profile, drug licence numbers','Tax & GST','Medicine master upload','Opening stock, suppliers','Pharmacy counters','Bill / invoice template'],
+    daily:['POS counter sales and returns','Prescriptions received, dispensing','Purchases, GRN, supplier dues','Stock, expiry, Schedule H register'],
+    portal:['Customer credit','Repeat buyers can get a khata (credit) account with dues and reminders. Planned add-on.',['Customer credit']]}
+};
+// lanes: 1 Platform Admin, 2 System, 3 Tenant Admin, 4 Staff
+const CARDS=[
+  {n:1,c:1,r:2,ph:'Set up the platform',t:'Platform Owner',p:'Seeded once at install. Signs in with password and authenticator code.',mk:['platform_users']},
+  {n:2,c:1,r:3,t:'Platform team',p:'The Owner adds Finance, Support, Viewer and Developer members, each with MFA.',mk:['platform_users']},
+  {n:3,c:1,r:4,t:'Catalogue',p:'Categories, plans with versions, the module matrix and add-ons.',mk:['categories','plan_versions']},
+  {n:4,c:1,r:5,t:'Money & onboarding',p:'Receiving bank/UPI accounts (re-auth to change) and one setup flow per category.',mk:['payment_accounts','setup_flow_versions']},
+  {n:5,c:1,r:6,ph:'Create a tenant',t:'New Tenant wizard',p:'Category → basics & slug → plan → modules → theme → Tenant Admin → review.',mk:[]},
+  {n:6,c:2,r:6,key:1,t:'Provision',p:'',mk:['Tenant','Branch','Department','Role','tenant_themes','Subscription','tenant_setup','User']},
+  {n:7,c:3,r:7,ph:'The tenant builds itself',t:'First sign-in',p:'Opens the invite, sets a password, lands on the setup checklist.',mk:['Tenant Admin login']},
+  {n:8,c:3,r:8,t:'Organisation setup',list:'setup',p:'Checklist steps are auto-detected as done:',mk:[]},
+  {n:9,c:3,r:9,t:'People & logins',p:'Adds employees, clones or builds roles, issues logins as user × role × branch.',mk:['Staff','Role','UserBranchRole']},
+  {n:10,c:4,r:9,t:'Staff sign in',p:'Each person sees only the screens their role allows, at their branch.',mk:[]},
+  {n:11,c:3,r:10,t:'Request go-live',p:'Unlocks when every required setup step is done.',mk:['tenant_setup']},
+  {n:12,c:1,r:10,t:'Go-live noted',p:'The tenant leaves setup. Stuck tenants get a nudge or a specialist.',mk:[]},
+  {n:13,c:4,r:11,ph:'Daily work',t:'Daily records',list:'daily',p:'Staff with the right role create:',mk:[]},
+  {n:14,c:4,r:12,portal:1,t:'',p:'',mk:[]},
+  {n:15,c:1,r:13,ph:'Renewal',t:'Platform invoice',p:'GST invoice for the plan and add-ons, e.g. HMS/26-27/00042.',mk:['platform_invoices']},
+  {n:16,c:3,r:13,t:'Payment proof',p:'Pays by bank or UPI, then submits UTR, amount, date and a screenshot.',mk:['payment_submissions']},
+  {n:17,c:1,r:14,t:'Verify payment',p:'Finance enters the amount received. Above ₹50,000 a second member approves.',mk:['receipt']},
+  {n:18,c:2,r:15,t:'Subscription extended',p:'Renewal date moves forward one cycle; modules unlock at once.',mk:['subscription_events']},
+  {n:19,c:3,r:16,ph:'Support',t:'Reset or support request',p:'Forgot password, or consent for platform support access.',mk:['access_requests']},
+  {n:20,c:1,r:16,t:'Approve window',p:'Opens a 5-minute reset window, or a 30-minute read-only persona session.',mk:['persona_sessions']}
+];
+// [from,to,label,mode] mode: h = side to side, v = same lane, d = down then across
+const EDGES=[[1,2],[2,3],[3,4],[4,5],[5,6,'provision'],[6,7,'invite'],[7,8],[8,9],[9,10,'logins'],[9,11],
+  [11,12,'go-live'],[10,13],[13,14],[15,16,'invoice'],[16,17,'proof','d'],[17,18,'extend','d'],[19,20,'request']];
+const LANES=['Platform Admin','System','Tenant Admin','Staff'];
+const ROWS=[
+  ['Set up the platform'],
+  ['Platform Owner account','Installer, once','Server set-up','platform_users'],
+  ['Platform team members','Platform Owner','Platform Team','platform_users'],
+  ['Categories, plans, module matrix','Platform Owner','Plans & Modules','categories, plans, plan_versions'],
+  ['Receiving accounts','Platform Owner, with re-auth','Receiving Accounts','payment_accounts'],
+  ['Setup flows','Platform Owner','Setup Flows','setup_flow_versions'],
+  ['Create a tenant'],
+  ['Tenant and subdomain','Platform Owner','New Tenant wizard','Tenant (slug = subdomain)'],
+  ['Module overrides, theme','Platform Owner','Wizard or Tenant details','tenant_module_overrides, tenant_themes'],
+  ['First branch, departments, system roles, tax','System','Provisioning','Branch, Department, Role'],
+  ['Trial subscription, setup checklist','System','Provisioning','Subscription, tenant_setup'],
+  ['Tenant Admin account','System, from wizard details','Invite email','User'],
+  ['The tenant builds itself'],
+  ['Branches, departments, fees, catalogues','Tenant Admin','Setup checklist','Branch, Department, tariffs'],
+  ['Employees, custom roles, logins','Tenant Admin, or anyone given staff:create + role:assign','Staff, Roles & Logins','Staff, Role, UserBranchRole'],
+  ['Go-live request','Tenant Admin','Dashboard checklist','tenant_setup'],
+  ['Daily work'],
+  ['Patients, appointments, visits, prescriptions','Staff with clinical roles','Tenant app','Patient, Appointment, Encounter, Prescription'],
+  ['Invoices, payments, sales, stock moves','Cashier, pharmacist','Tenant app','Billing, Pharmacy / Inventory'],
+  ['Patient portal login','Created at patient registration','Patient portal (OTP)','Patient'],
+  ['Renewal and support'],
+  ['Platform invoice','Platform','Subscriptions','platform_invoices'],
+  ['Payment proof','Tenant Admin','Subscription → Renew','payment_submissions'],
+  ['Payment verification','Finance or Owner; second approver above ₹50,000','Payments','payment_submissions, subscription_events'],
+  ['Reset request, persona session','Tenant Admin asks; Owner or Support approves','Access Requests','access_requests, persona_sessions']
+];
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const board=document.getElementById('board'),svg=document.getElementById('wires');
+let cat='hospital',sel=null;
+try{cat=localStorage.getItem('hms-flow-cat')||cat}catch(e){}
+if(!CATS[cat])cat='hospital';
+
+function cardHTML(d){
+  const C=CATS[cat];let t=d.t,p=d.p,mk=d.mk,list='';
+  if(d.n===6)p=`Creates the tenant, ${C.slug}.hms.com (live at once), first branch, default departments and roles, tax setup, theme, trial subscription, setup flow and the Tenant Admin invite.`;
+  if(d.portal){[t,p,mk]=C.portal}
+  if(d.list)list='<ul>'+C[d.list].map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>';
+  return `<div class="k"><span class="n">${d.n}</span>${esc(d.ph||'')}<span class="tag">${LANES[d.c-1]}</span></div>
+    <h3>${esc(t)}</h3><p>${esc(p)}</p>${list}
+    ${mk.length?`<div class="mk">${mk.map(m=>`<code>${esc(m)}</code>`).join('')}</div>`:''}`;
+}
+function render(){
+  board.querySelectorAll('.card').forEach(e=>e.remove());
+  const C=CATS[cat];
+  for(const d of CARDS){
+    const el=document.createElement('div');
+    el.className='card'+(d.key?' key':'');el.id='c'+d.n;el.tabIndex=0;el.setAttribute('role','button');
+    el.style.cssText=`--c:${d.c};--r:${d.r};--n:${d.n}`;el.innerHTML=cardHTML(d);
+    board.appendChild(el);
+  }
+  document.getElementById('dom1').textContent=document.getElementById('dom2').textContent=C.slug+'.hms.com';
+  document.getElementById('example').textContent=`Example tenant: ${C.name} at ${C.slug}.hms.com`;
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cat===cat));
+  if(sel)document.getElementById('c'+sel)?.classList.add('on');
+  draw();trace();
+}
+function draw(){
+  const W=board.clientWidth,H=board.clientHeight;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  if(getComputedStyle(svg).display==='none'){svg.innerHTML='';return}
+  const B=board.getBoundingClientRect();
+  const box=n=>{const r=document.getElementById('c'+n).getBoundingClientRect();
+    return{l:r.left-B.left,r:r.right-B.left,t:r.top-B.top,b:r.bottom-B.top,cx:(r.left+r.right)/2-B.left,cy:r.top-B.top+Math.min(28,r.height/2)}};
+  const gap=72;let out='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke" stroke="none"/></marker></defs>';
+  for(const [a,b,lab,mode] of EDGES){
+    const s=box(a),t=box(b);let d,lx,ly;
+    if(Math.abs(s.cx-t.cx)<4){d=`M${s.cx} ${s.b}V${t.t-2}`}
+    else if(mode==='d'){const right=t.cx>s.cx;const tx=right?t.l-2:t.r+2;
+      d=`M${s.cx} ${s.b}V${t.cy}H${tx}`;lx=(s.cx+tx)/2;ly=t.cy}
+    else{const right=t.cx>s.cx;const sx=right?s.r:s.l,tx=right?t.l-2:t.r+2,ex=right?t.l-gap/2:t.r+gap/2;
+      d=`M${sx} ${s.cy}H${ex}V${t.cy}H${tx}`;lx=ex;ly=(s.cy+t.cy)/2}
+    out+=`<g data-e="${a}-${b}"><path d="${d}" marker-end="url(#ah)"/>`;
+    if(lab){const w=lab.length*6.3+14;out+=`<rect x="${lx-w/2}" y="${ly-10}" width="${w}" height="20" rx="10"/><text x="${lx}" y="${ly+4}" text-anchor="middle">${esc(lab)}</text>`}
+    out+='</g>';
+  }
+  svg.innerHTML=out;trace();
+}
+function trace(){
+  board.classList.toggle('tracing',!!sel);
+  const linked=new Set(sel?[sel]:[]);
+  svg.querySelectorAll('g[data-e]').forEach(g=>{
+    const [a,b]=g.dataset.e.split('-').map(Number);const hit=sel&&(a===sel||b===sel);
+    if(hit){linked.add(a);linked.add(b)}
+    g.classList.toggle('hot',!!hit);g.classList.toggle('dim',!!sel&&!hit);
+  });
+  board.querySelectorAll('.card').forEach(c=>c.classList.toggle('on',linked.has(+c.id.slice(1))));
+}
+board.addEventListener('click',e=>{const c=e.target.closest('.card');if(!c)return;const n=+c.id.slice(1);sel=sel===n?null:n;trace()});
+board.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('card')){e.preventDefault();e.target.click()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sel){sel=null;trace()}});
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{cat=b.dataset.cat;try{localStorage.setItem('hms-flow-cat',cat)}catch(e){}render()}));
+document.getElementById('rows').innerHTML=ROWS.map(r=>r.length===1?`<tr class="ph"><td colspan="4">${esc(r[0])}</td></tr>`:
+  `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td><code>${esc(r[3])}</code></td></tr>`).join('');
+const ro=new ResizeObserver(()=>draw());ro.observe(board);
+render();
+if(document.fonts)document.fonts.ready.then(draw);
+}
+</script>
+</body>
+</html>

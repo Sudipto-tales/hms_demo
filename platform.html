@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="assets/route.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HMS Platform Console (Demo)</title>
+  <script>
+    try {
+      const t = localStorage.getItem('hms-theme');
+      if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+      if (localStorage.getItem('hms-sb') === '1') document.documentElement.dataset.sb = '1';
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: {
+        fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+        boxShadow: { card: '0 1px 2px rgb(15 23 42 / .04), 0 1px 3px rgb(15 23 42 / .06)' },
+      } },
+    };
+  </script>
+  <link rel="stylesheet" href="assets/app.css" />
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200">
+
+<!-- ================= SIGN IN (platform team only, MFA required) ================= -->
+<div id="pLogin" class="fixed inset-0 z-[95] grid min-h-screen bg-slate-50 lg:grid-cols-2 dark:bg-slate-950">
+  <div class="relative hidden overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900 to-teal-900 p-12 text-white lg:flex lg:flex-col">
+    <div class="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-teal-500/10"></div>
+    <div class="pointer-events-none absolute -bottom-32 left-10 h-80 w-80 rounded-full bg-cyan-400/10"></div>
+    <div class="relative flex items-center gap-3">
+      <span class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-teal-400 to-cyan-600"><i data-lucide="shield-half" class="h-5 w-5"></i></span>
+      <div><p class="font-bold">HMS Cloud</p><p class="text-xs text-slate-400">Platform Console</p></div>
+    </div>
+    <div class="relative mt-auto max-w-md">
+      <p class="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-teal-200"><i data-lucide="lock" class="h-3.5 w-3.5"></i>admin.hms.com</p>
+      <h1 class="mt-4 text-3xl font-bold leading-tight">Run every clinic, medical shop and hospital from one place.</h1>
+      <ul class="mt-6 space-y-3 text-sm text-slate-300">
+        <li class="flex gap-2"><i data-lucide="check" class="h-4 w-4 text-teal-400"></i>Onboard tenants with category, plan, modules and theme</li>
+        <li class="flex gap-2"><i data-lucide="check" class="h-4 w-4 text-teal-400"></i>Verify bank / UPI payments and renew subscriptions</li>
+        <li class="flex gap-2"><i data-lucide="check" class="h-4 w-4 text-teal-400"></i>Approve password resets and consented support access</li>
+      </ul>
+      <p class="mt-10 text-xs text-slate-500">Platform team accounts only. Hospital staff sign in at their own address, e.g. sun.hms.com.</p>
+    </div>
+  </div>
+  <div class="grid place-items-center p-6">
+    <div class="w-full max-w-sm">
+      <div class="mb-8 flex items-center gap-3 lg:hidden">
+        <span class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-700 text-white"><i data-lucide="shield-half" class="h-5 w-5"></i></span>
+        <p class="font-bold text-slate-900 dark:text-white">HMS Platform Console</p>
+      </div>
+      <div id="pLoginBody"></div>
+      <div class="mt-6 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/5 dark:text-amber-200">
+        <b>Demo login:</b> <span class="font-mono">platform</span> / <span class="font-mono">Platform@123</span>, then any 6-digit code.
+      </div>
+      <p class="mt-4 text-center text-xs text-slate-500"><a class="font-semibold text-teal-700 hover:underline dark:text-teal-400" data-route="index">Hospital sign-in →</a></p>
+    </div>
+  </div>
+</div>
+
+<!-- ================= SIDEBAR ================= -->
+<aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+  <div class="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-5 dark:border-slate-800">
+    <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-slate-700 to-teal-700 text-white shadow-sm">
+      <i data-lucide="shield-half" class="h-5 w-5"></i>
+    </div>
+    <div class="sb-label leading-tight">
+      <p class="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">HMS Cloud</p>
+      <p class="text-[11px] text-slate-500 dark:text-slate-400">Platform Console</p>
+    </div>
+    <button class="ml-auto rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800" data-p="close-mobile" aria-label="Close menu"><i data-lucide="x" class="h-5 w-5"></i></button>
+  </div>
+  <div class="px-3 pt-3">
+    <div class="flex items-center gap-2.5 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
+      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900"><i data-lucide="globe" class="h-4 w-4"></i></span>
+      <span class="sb-label min-w-0 flex-1">
+        <span class="block truncate text-[13px] font-semibold text-slate-900 dark:text-white">admin.hms.com</span>
+        <span class="block truncate text-[11px] text-slate-500 dark:text-slate-400" id="sbTenantCount">—</span>
+      </span>
+    </div>
+  </div>
+  <nav id="pNav" class="thin-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 py-4" aria-label="Main"></nav>
+  <div class="shrink-0 border-t border-slate-200 p-3 dark:border-slate-800">
+    <div class="flex items-center gap-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 px-3 py-2.5 dark:border-amber-500/30 dark:bg-amber-500/5">
+      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"><i data-lucide="flask-conical" class="h-4 w-4"></i></span>
+      <div class="sb-label min-w-0 flex-1"><p class="text-[13px] font-semibold text-slate-900 dark:text-white">Demo data</p><p class="truncate text-[11px] text-slate-500 dark:text-slate-400">Nothing is saved or sent</p></div>
+      <button class="sb-label rounded-lg p-1.5 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-500/10" data-p="reset" title="Reset demo data" aria-label="Reset demo data"><i data-lucide="rotate-ccw" class="h-4 w-4"></i></button>
+    </div>
+  </div>
+</aside>
+<div id="sidebarBackdrop" class="fixed inset-0 z-30 hidden bg-slate-900/40 overlay-blur lg:hidden" data-p="close-mobile"></div>
+
+<!-- ================= MAIN ================= -->
+<div id="main" class="min-h-screen">
+  <div id="personaBar" class="hidden"></div>
+  <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/85 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-900/85">
+    <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white" data-p="toggle-sidebar" aria-label="Toggle sidebar"><i data-lucide="panel-left" class="h-5 w-5"></i></button>
+    <div class="relative hidden w-full max-w-sm md:block">
+      <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
+      <input id="pSearch" type="search" placeholder="Search tenants by name or subdomain…" class="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none transition focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-800/60" />
+    </div>
+    <div class="ml-auto flex items-center gap-1 sm:gap-1.5">
+      <div class="relative mr-1">
+        <button class="flex h-9 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white pl-1.5 pr-2 text-[13px] font-semibold text-slate-800 shadow-sm transition hover:border-teal-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" data-dd="meMenu" title="Switch platform team member (demo)">
+          <span id="meIcon" class="grid h-6 w-6 place-items-center rounded-lg text-[10px] font-bold"></span>
+          <span class="hidden font-normal text-slate-500 sm:inline dark:text-slate-400">Signed in as</span>
+          <span id="meLabel">—</span>
+          <i data-lucide="chevron-down" class="h-4 w-4 text-slate-400"></i>
+        </button>
+        <div id="meMenu" class="dropdown absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-800"></div>
+      </div>
+      <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white" data-p="theme" aria-label="Toggle dark mode" id="themeBtn"><i data-lucide="moon" class="h-5 w-5"></i></button>
+      <button class="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white" data-go="dashboard" aria-label="Alerts and requests">
+        <i data-lucide="bell" class="h-5 w-5"></i><span id="bellBadge" class="absolute -right-0.5 -top-0.5 hidden h-[18px] min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-slate-900"></span>
+      </button>
+      <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-slate-800" data-p="signout" aria-label="Sign out" title="Sign out"><i data-lucide="log-out" class="h-5 w-5"></i></button>
+    </div>
+  </header>
+
+  <main class="px-4 py-6 sm:px-6 lg:px-8">
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div class="min-w-0">
+        <nav class="mb-1.5 flex items-center gap-1.5 text-[13px] text-slate-500 dark:text-slate-400" aria-label="Breadcrumb" id="crumbs"></nav>
+        <h1 id="pTitle" class="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px] dark:text-white">Dashboard</h1>
+        <p id="pSub" class="mt-1 text-sm text-slate-500 dark:text-slate-400"></p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2" id="pActions"></div>
+    </div>
+    <section id="pView"></section>
+  </main>
+</div>
+
+<!-- Generic modal -->
+<div id="pModal" class="modal fixed inset-0 z-[70] grid place-items-center bg-slate-900/50 p-4 overlay-blur" role="dialog" aria-modal="true">
+  <div id="pPanel" class="modal-panel w-full max-w-lg rounded-2xl bg-white shadow-2xl dark:bg-slate-900"></div>
+</div>
+
+<div id="toasts" class="pointer-events-none fixed right-4 top-20 z-[100] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"></div>
+
+<style type="text/tailwindcss">
+  .field { @apply h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-teal-400 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-800; }
+  textarea.field { @apply h-auto py-2; }
+  .field.invalid { @apply border-rose-400 ring-4 ring-rose-500/10; }
+  .adm-select { @apply h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-teal-400 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-800; }
+  .nav-link { @apply flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white; }
+  .nav-link.active { @apply bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300; }
+  .vt.active { @apply bg-white text-teal-700 shadow-sm dark:bg-slate-700 dark:text-teal-300; }
+  .vt:not(.active) { @apply text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white; }
+  .ptab { @apply whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-semibold transition; }
+  .ptab.active { @apply border-teal-600 text-teal-700 dark:text-teal-300; }
+  .ptab:not(.active) { @apply border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white; }
+  .flow-edge { stroke-dasharray: 7 6; animation: flowDash 1s linear infinite; }
+  .otp-box { @apply h-12 w-full rounded-xl border border-slate-200 bg-white text-center font-mono text-lg font-semibold outline-none transition focus:border-teal-400 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-800; }
+</style>
+<style>@keyframes flowDash { to { stroke-dashoffset: -26; } } @media (prefers-reduced-motion: reduce) { .flow-edge { animation: none; } }</style>
+
+<script src="assets/platform-data.js"></script>
+<script src="assets/platform-ops-data.js"></script>
+<script src="assets/platform.js"></script>
+</body>
+</html>
